@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ask Hospilot</title>
+<style>
+body{font-family:Inter,system-ui,Arial;max-width:1050px;margin:0 auto;padding:36px;background:#f5f7fb;color:#172033}
+.card{background:white;border:1px solid #e3e8f0;border-radius:16px;padding:22px;margin-bottom:18px;box-shadow:0 4px 18px #0000000a}
+h1{margin:0 0 6px}.muted{color:#6b7280}.examples button{margin:5px;padding:9px 12px;border:1px solid #dbe1ea;border-radius:9px;background:#fff;cursor:pointer}
+textarea{width:100%;min-height:90px;border:1px solid #cfd7e3;border-radius:10px;padding:12px;font-size:16px;box-sizing:border-box}
+button.ask{margin-top:12px;background:#2563eb;color:#fff;border:0;border-radius:10px;padding:11px 20px;font-weight:600;cursor:pointer}
+pre{background:#101827;color:#e6edf7;padding:16px;border-radius:10px;overflow:auto}
+.answer{font-size:18px;line-height:1.55}.status{padding:10px 0;color:#475569}
+table{border-collapse:collapse;width:100%;background:#fff}th,td{border:1px solid #e2e8f0;padding:8px;text-align:left;font-size:14px}th{background:#f8fafc}
+.badge{display:inline-block;background:#e8f0ff;color:#1d4ed8;border-radius:999px;padding:5px 9px;font-size:12px}
+</style>
+</head>
+<body>
+<div class="card">
+  <span class="badge">RAG • Schema-grounded Text-to-SQL</span>
+  <h1>Ask Hospilot</h1>
+  <div class="muted">Ask plain-English questions about the local hospital dataset.</div>
+</div>
+<div class="card">
+  <div class="examples">
+    <b>Try:</b>
+    <button onclick="setQ('How many ICU beds are available right now?')">ICU availability</button>
+    <button onclick="setQ('Which wards have the highest bed occupancy?')">Highest occupancy</button>
+    <button onclick="setQ('How are beds doing?')">Bed status</button>
+    <button onclick="setQ('Which areas are short-staffed tonight?')">Staffing</button>
+    <button onclick="setQ('What is our average patient satisfaction rating this month?')">Unsupported metric</button>
+  </div>
+  <textarea id="q" placeholder="e.g. How many ICU beds are free right now?"></textarea>
+  <button class="ask" onclick="ask()">Ask Hospilot</button>
+  <div id="status" class="status"></div>
+</div>
+<div id="result"></div>
+<script>
+function setQ(x){document.getElementById('q').value=x}
+async function ask(){
+ const q=document.getElementById('q').value.trim(); if(!q)return;
+ const status=document.getElementById('status'), result=document.getElementById('result');
+ status.textContent='Retrieving schema → generating SQL → executing query → grounding answer…';
+ result.innerHTML='';
+ try{
+  const r=await fetch('/api/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q})});
+  const d=await r.json(); if(!r.ok) throw new Error(d.detail||'Request failed');
+  let rows='';
+  if(d.rows?.length){
+   const cols=Object.keys(d.rows[0]);
+   rows='<div class="card"><h3>Retrieved rows</h3><table><tr>'+cols.map(c=>'<th>'+c+'</th>').join('')+'</tr>'+
+    d.rows.slice(0,50).map(row=>'<tr>'+cols.map(c=>'<td>'+String(row[c]??'')+'</td>').join('')+'</tr>').join('')+'</table></div>';
+  }
+  result.innerHTML=`<div class="card"><h2>Answer</h2><div class="answer">${escapeHtml(d.answer)}</div></div>`+
+    (d.sql?`<div class="card"><h3>Generated SQL</h3><pre>${escapeHtml(d.sql)}</pre></div>`:'')+
+    `<div class="card"><h3>Reasoning / grounding</h3><div class="muted">${escapeHtml(d.reasoning||'')}</div></div>`+rows;
+  status.textContent='Done.';
+ }catch(e){status.textContent='Error: '+e.message}
+}
+function escapeHtml(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]))}
+</script>
+</body>
+</html>
